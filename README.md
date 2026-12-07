@@ -251,3 +251,34 @@ This project based on the excellent community versions as foundation, We extend 
   - [@mattsse](https://github.com/mattsse)
   - [@klkvr](https://github.com/klkvr)
   - All contributors on reth and reth-bsc
+
+## Optional leanSPHINCS verifier for custom Parlia chains
+
+Set `config.altLayerLeanSphincsTime` in a custom genesis JSON to a Unix timestamp in seconds.
+The EVM activates address `0x0000000000000000000000000000000000010001` from that
+timestamp inclusive. Zero activates at genesis. Omitting the field or setting it to
+JSON null keeps the helper disabled. This opt-in requires the same rule and
+timestamp on every client participating in the chain.
+
+The input is exactly 7,804 raw bytes: a 32-byte public key, a 32-byte message
+digest and a 7,740-byte signature. A call costs 13,200 verifier gas and returns
+a 32-byte big-endian word equal to one for a valid signature or zero for an
+invalid signature or input length. With less verifier gas the call halts out of
+gas. Transaction intrinsic costs and contract CALL costs are additional. This
+helper only checks a signature: contracts choose their domain, authorized key
+and replay policy. The native transaction sender and Parlia signatures keep
+their existing rules.
+
+The no-std [lean_sphincs verifier](https://github.com/leanEthereum/leanVM/tree/17cb5cc6bb9af2321cfff3a50ccbeaf612e0113b/crates/lean_sphincs)
+is pinned in Cargo.lock. The test fixture is the hex-decoded `Input` of Geth's
+[leanvm-known-answer vector](https://github.com/ethereum/go-ethereum/blob/f21fa34eb3bbc1c2b3038ac2403e8805d1cb5cbd/core/vm/testdata/precompiles/leanSphincsVerify.json)
+(SHA-256 `c1524f97742e11d596f40d370c50caaad2688ee1ff587f13ca843182555212e9`).
+Run `cargo test --locked --lib altlayer_lean_sphincs -- --test-threads=1`.
+
+The Go BSC cross-client fixture in `tests/fixtures/lean-sphincs-signed-blocks.json`
+contains the custom chain configuration, funded sender, guard bytecode, two raw
+EIP-155 transactions, their hashes and the expected receipt and state roots. It covers EVM execution of one valid and one invalid signature,
+including slot 0 changing from zero to one and back. Run
+`cargo test --locked --test altlayer_lean_sphincs_parity` to compare each
+transaction hash, output, storage value, gas, post-state root and receipts
+root. The execution prestate contains only the funded sender and guard.

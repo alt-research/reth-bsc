@@ -41,6 +41,7 @@ pub struct BscEvm<DB: revm::Database, I> {
     >,
     pub inspect: bool,
     pub trace: bool,
+    lean_sphincs_registered: bool,
 }
 
 impl<DB: Database, I> BscEvm<DB, I> {
@@ -71,6 +72,10 @@ impl<DB: Database, I> BscEvm<DB, I> {
                     .with_disabled(env.block_env.disabled_cas20.clone()),
             );
         }
+        let lean_sphincs_registered = env.block_env.lean_sphincs_active();
+        if lean_sphincs_registered {
+            precompiles.extend_precompiles([super::precompiles::lean_sphincs::precompile()]);
+        }
         // Ensure the instruction table matches the configured spec. `new_mainnet()` defaults to
         // the latest spec (Prague), which undercharges pre-Berlin SLOAD in early blocks.
         let spec_id = SpecId::from(env.cfg_env.spec);
@@ -93,11 +98,30 @@ impl<DB: Database, I> BscEvm<DB, I> {
             },
             inspect,
             trace,
+            lean_sphincs_registered,
         }
     }
 }
 
 impl<DB: Database, I> BscEvm<DB, I> {
+    /// REVM only refreshes its journal's warm set on a spec change. This fork can
+    /// switch independently while a caller reuses the same EVM and BSC spec.
+    pub(crate) fn sync_lean_sphincs(&mut self) {
+        let active = self.inner.ctx.block.lean_sphincs_active();
+        if active == self.lean_sphincs_registered {
+            return;
+        }
+        use super::precompiles::lean_sphincs::{precompile, ADDRESS};
+        if active {
+            self.inner.precompiles.extend_precompiles([precompile()]);
+        } else {
+            self.inner.precompiles.apply_precompile(&ADDRESS, |_| None);
+        }
+        let warm = self.inner.precompiles.addresses().copied().collect();
+        self.inner.ctx.journaled_state.warm_precompiles(warm);
+        self.lean_sphincs_registered = active;
+    }
+
     /// Provides a reference to the EVM context.
     pub const fn ctx(&self) -> &BscContext<DB> {
         &self.inner.ctx
@@ -925,6 +949,77 @@ mod tests {
         match result {
             ExecutionResult::Success { output, .. } => output.into_data(),
             other => panic!("expected success, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn altlayer_lean_sphincs_staticcall_stipend_boundary() {
+        let caller = Address::from([0x16; 20]);
+        let wrapper = Address::from([0x17; 20]);
+        let valid = include_bytes!("../../../tests/fixtures/lean-sphincs-known-answer.bin");
+        for (stipend, input, success, verified) in [
+            (13_200u16, &valid[..], 1, 1),
+            (13_200, &valid[..16], 1, 0),
+            (13_199, &valid[..], 0, 0),
+            (13_199, &valid[..16], 0, 0),
+        ] {
+            // Copy calldata to memory[64..]. Return the STATICCALL success bit and
+            // the verifier's result (zero-initialized when the callee runs out of gas).
+            let mut code = vec![
+                0x36, 0x60, 0, 0x60, 64, 0x37,
+                0x60, 32, 0x60, 32, 0x36, 0x60, 64, 0x62, 1, 0, 1, 0x61,
+            ];
+            code.extend_from_slice(&stipend.to_be_bytes());
+            code.extend_from_slice(&[0xfa, 0x60, 0, 0x52, 0x60, 64, 0x60, 0, 0xf3]);
+            let mut evm = make_jenner_evm(BscHardfork::Hertz, caller, Some((wrapper, code)));
+            evm.ctx_mut().block.alt_layer_lean_sphincs_time = Some(0);
+            let tx = TxEnv::builder().caller(caller).chain_id(Some(56)).gas_limit(220_000)
+                .gas_price(0).kind(TxKind::Call(wrapper))
+                .data(Bytes::copy_from_slice(input)).build().unwrap();
+            let output = call_output(evm.transact_one(BscTxEnv::new(tx)).unwrap());
+            let mut expected = [0u8; 64];
+            expected[31] = success;
+            expected[63] = verified;
+            assert_eq!(output.as_ref(), expected);
+        }
+    }
+
+    #[test]
+    fn altlayer_lean_sphincs_activation_on_reused_evm() {
+        use crate::evm::precompiles::lean_sphincs::ADDRESS;
+        use revm::context::JournalTr;
+
+        let caller = Address::from([0x16; 20]);
+        let mut evm = make_jenner_evm(BscHardfork::Hertz, caller, None);
+        let valid = include_bytes!("../../../tests/fixtures/lean-sphincs-known-answer.bin");
+        let mut wrong = valid.to_vec();
+        wrong[32] ^= 1;
+        let t = JENNER_TEST_SECS + 1;
+        let mut env = evm.ctx().block.clone();
+        env.alt_layer_lean_sphincs_time = Some(t);
+        evm.set_block(env.clone());
+
+        // Exercise EIP-2929 warming alongside execution when the BSC spec stays Hertz.
+        for (nonce, time, input, word) in [
+            (0, t - 1, &valid[..], None),
+            (1, t, &valid[..], Some(1u8)),
+            (2, t + 1, &wrong[..], Some(0u8)),
+            (3, t - 1, &valid[..], None),
+        ] {
+            if nonce == 1 {
+                // RPC/trace callers may override the timestamp in-place.
+                evm.ctx_mut().block.inner.timestamp = U256::from(time);
+            } else {
+                env.inner.timestamp = U256::from(time);
+                evm.set_block(env.clone());
+            }
+            let tx = TxEnv::builder().caller(caller).chain_id(Some(56)).nonce(nonce)
+                .gas_limit(220_000).gas_price(0).kind(TxKind::Call(ADDRESS))
+                .data(Bytes::copy_from_slice(input)).build().unwrap();
+            let result = evm.transact_one(BscTxEnv::new(tx)).unwrap();
+            let expected = word.map(|v| U256::from(v).to_be_bytes::<32>().to_vec()).unwrap_or_default();
+            assert_eq!(call_output(result).as_ref(), expected);
+            assert_eq!(evm.ctx().journaled_state.precompile_addresses().contains(&ADDRESS), word.is_some());
         }
     }
 

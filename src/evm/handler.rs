@@ -47,6 +47,12 @@ impl<DB: Database, INSP> Handler for BscHandler<DB, INSP> {
     type Error = EVMError<DB::Error>;
     type HaltReason = HaltReason;
 
+    fn load_accounts(&self, evm: &mut Self::Evm) -> Result<(), Self::Error> {
+        // Also covers timestamp overrides applied directly to the EVM between calls.
+        evm.sync_lean_sphincs();
+        self.mainnet.load_accounts(evm)
+    }
+
     /// Override validate_env to skip gas limit cap validation for system transactions.
     /// System transactions in BSC use i64::MAX as gas limit, which would fail the
     /// EIP-7825 gas limit cap check. This is consistent with go-bsc behavior where

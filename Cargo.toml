@@ -16,6 +16,7 @@ name = "reth-bsc"
 path = "src/main.rs"
 
 [dependencies]
+lean_sphincs = { git = "https://github.com/leanEthereum/leanVM", rev = "17cb5cc6bb9af2321cfff3a50ccbeaf612e0113b", default-features = false }
 reth = { git = "https://github.com/bnb-chain/reth.git", tag = "v0.1.4" }
 reth-cli = { git = "https://github.com/bnb-chain/reth.git", tag = "v0.1.4" }
 reth-cli-commands = { git = "https://github.com/bnb-chain/reth.git", tag = "v0.1.4" }

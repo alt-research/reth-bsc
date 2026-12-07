@@ -30,6 +30,7 @@ where
     fn set_block(&mut self, block: Self::Block) {
         let milli_remainder = block.milli_remainder;
         self.inner.set_block(block);
+        self.sync_lean_sphincs();
         // The 0x70 precompile closure captures the millisecond remainder at
         // registration time; replacing the block env must re-register it with the
         // new block's remainder or a reused EVM would serve the previous block's

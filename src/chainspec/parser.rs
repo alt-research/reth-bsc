@@ -231,6 +231,15 @@ fn add_hardforks_to_chainspec(
         chain_spec = chain_spec.with_fork(BscHardfork::Jenner, ForkCondition::Timestamp(jenner_time));
     }
 
+    if let Some(value) = config.get("altLayerLeanSphincsTime") {
+        if let Some(timestamp) = serde_json::from_value::<Option<u64>>(value.clone())? {
+            chain_spec = chain_spec.with_fork(
+                crate::hardforks::CustomHardfork::AltLayerLeanSphincs,
+                ForkCondition::Timestamp(timestamp),
+            );
+        }
+    }
+
     Ok(chain_spec)
 }
 
@@ -258,6 +267,34 @@ mod tests {
                 "alloc": {{}}
             }}"#
         )
+    }
+
+    #[test]
+    fn altlayer_lean_sphincs_genesis_and_fork_id() {
+        use reth_chainspec::{EthChainSpec, Hardforks, Head};
+
+        let parse = |extra: &str| parse_genesis_json(&genesis_json(extra)).unwrap();
+        let missing = parse(r#","parlia":{}"#);
+        let null = parse(r#","parlia":{},"altLayerLeanSphincsTime":null"#);
+        let zero = parse(r#","parlia":{},"altLayerLeanSphincsTime":0"#);
+        let scheduled = parse(r#","parlia":{},"altLayerLeanSphincsTime":42"#);
+        assert_eq!(missing.alt_layer_lean_sphincs_time(), None);
+        assert_eq!(null.alt_layer_lean_sphincs_time(), None);
+        assert_eq!(zero.alt_layer_lean_sphincs_time(), Some(0));
+        assert_eq!(scheduled.alt_layer_lean_sphincs_time(), Some(42));
+        assert_eq!(parse(r#","altLayerLeanSphincsTime":0"#).alt_layer_lean_sphincs_time(), None);
+        let genesis = serde_json::to_string(scheduled.genesis()).unwrap();
+        assert_eq!(parse_genesis_json(&genesis).unwrap().alt_layer_lean_sphincs_time(), Some(42));
+        for invalid in [r#""42""#, "-1", "1.5", "18446744073709551616"] {
+            assert!(parse_genesis_json(&genesis_json(&format!(r#","altLayerLeanSphincsTime":{invalid}"#))).is_err());
+        }
+        let at = Head { timestamp: 42, ..Default::default() };
+        assert_eq!(zero.fork_id(&at), missing.fork_id(&at));
+        assert_eq!(scheduled.fork_id(&Head { timestamp: 41, ..at }).next, 42);
+        assert_ne!(scheduled.fork_id(&at).hash, missing.fork_id(&at).hash);
+        for chain in ["bsc", "bsc-testnet", "bsc-qanet"] {
+            assert_eq!(chain_value_parser(chain).unwrap().alt_layer_lean_sphincs_time(), None);
+        }
     }
 
     #[test]

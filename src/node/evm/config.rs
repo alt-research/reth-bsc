@@ -266,6 +266,7 @@ impl BscEvmConfig {
         &self,
         mut evm_env: EvmEnv<BscHardfork, BscBlockEnv>,
     ) -> EvmEnv<BscHardfork, BscBlockEnv> {
+        evm_env.block_env.alt_layer_lean_sphincs_time = self.chain_spec().alt_layer_lean_sphincs_time();
         let number = evm_env.block_env.number.saturating_to();
         let timestamp = evm_env.block_env.timestamp.saturating_to();
         let spec =
@@ -446,7 +447,8 @@ where
     // The millisecond remainder lives in the header's `mix_hash` tail (BEP-520) — the
     // BscBlockEnv counterpart of go-bsc filling `BlockContext.MilliTimestamp` from
     // `header.MilliTimestamp()` in `NewEVMBlockContext`.
-    let block_env = BscBlockEnv::new(block_env, millisecond_remainder(header));
+    let mut block_env = BscBlockEnv::new(block_env, millisecond_remainder(header));
+    block_env.alt_layer_lean_sphincs_time = spec.alt_layer_lean_sphincs_time();
 
     EvmEnv { cfg_env, block_env }
 }
@@ -570,7 +572,8 @@ where
         // Millisecond remainder for the next block, threaded through the attributes:
         // the miner/bid-simulator's planned `block_timestamp_ms % 1000`, or `0` on the
         // RPC pending/simulate paths (go-bsc synthetic-header semantics).
-        let block_env = BscBlockEnv::new(block_env, milli_remainder);
+        let mut block_env = BscBlockEnv::new(block_env, milli_remainder);
+        block_env.alt_layer_lean_sphincs_time = self.chain_spec().alt_layer_lean_sphincs_time();
 
         Ok(EvmEnv { cfg_env, block_env })
     }
@@ -855,6 +858,26 @@ mod tests {
         use alloy_evm::env::BlockEnvironment;
         env.block_env.inner_mut().timestamp = U256::from(1_790_000_000u64);
         assert_eq!(env.block_env.milli_timestamp(), 1_790_000_000_750);
+    }
+
+    #[test]
+    fn altlayer_lean_sphincs_historical_pending_and_overridden_environments() {
+        let spec = crate::chainspec::parser::parse_genesis_json(
+            r#"{"config":{"chainId":714,"parlia":{},"altLayerLeanSphincsTime":100},
+                "difficulty":"0x1","gasLimit":"0x2625a00","alloc":{}}"#,
+        ).unwrap();
+        let config = BscEvmConfig::bsc(spec.clone());
+        let parent = SealedHeader::seal_slow(Header {
+            timestamp: 99, gas_limit: 30_000_000, ..Default::default()
+        });
+        let mut env = evm_env_for_header(&spec, &parent);
+        assert!(!env.block_env.lean_sphincs_active());
+        // Header-derived environments preserve their genesis schedule through an RPC override.
+        env.block_env.inner.timestamp = U256::from(100);
+        assert!(config.with_block_rules(env).block_env.lean_sphincs_active());
+        let mut attrs = <BscNextBlockEnvAttributes as BuildPendingEnv<Header>>::build_pending_env(&parent);
+        attrs.inner.timestamp = 100;
+        assert!(config.next_evm_env(&parent, &attrs).unwrap().block_env.lean_sphincs_active());
     }
 
     /// `next_evm_env` (miner / pending / simulate paths) carries a zero remainder until

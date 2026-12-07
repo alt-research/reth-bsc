@@ -5,8 +5,18 @@ use reth_chainspec::{EthereumHardforks, ForkCondition};
 
 pub mod bsc;
 
+reth_ethereum_forks::hardfork!(
+    /// Independently scheduled features on custom networks, outside the BSC fork ladder.
+    CustomHardfork { AltLayerLeanSphincs }
+);
+
 /// Extends [`EthereumHardforks`] with bsc helper methods.
 pub trait BscHardforks: EthereumHardforks {
+    /// Activation time of the optional leanSPHINCS verifier on a Parlia network.
+    fn alt_layer_lean_sphincs_time(&self) -> Option<u64> {
+        None
+    }
+
     /// Retrieves [`ForkCondition`] by an [`BscHardfork`]. If `fork` is not present, returns
     /// [`ForkCondition::Never`].
     fn bsc_fork_activation(&self, fork: BscHardfork) -> ForkCondition;
