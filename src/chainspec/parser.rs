@@ -232,7 +232,8 @@ fn add_hardforks_to_chainspec(
     }
 
     if let Some(value) = config.get("altLayerLeanSphincsTime") {
-        if let Some(timestamp) = serde_json::from_value::<Option<u64>>(value.clone())? {
+        let timestamp = serde_json::from_value::<Option<u64>>(value.clone())?;
+        if let (Some(timestamp), Some(Value::Object(_))) = (timestamp, config.get("parlia")) {
             chain_spec = chain_spec.with_fork(
                 crate::hardforks::CustomHardfork::AltLayerLeanSphincs,
                 ForkCondition::Timestamp(timestamp),
@@ -289,8 +290,15 @@ mod tests {
             assert!(parse_genesis_json(&genesis_json(&format!(r#","altLayerLeanSphincsTime":{invalid}"#))).is_err());
         }
         let at = Head { timestamp: 42, ..Default::default() };
+        let before = Head { timestamp: 41, ..at };
+        for other in [r#","altLayerLeanSphincsTime":42"#, r#","parlia":null,"altLayerLeanSphincsTime":42"#] {
+            let chain = parse(other);
+            let base = parse("");
+            assert_eq!(chain.fork_id(&before), base.fork_id(&before));
+            assert_eq!(chain.fork_id(&at), base.fork_id(&at));
+        }
         assert_eq!(zero.fork_id(&at), missing.fork_id(&at));
-        assert_eq!(scheduled.fork_id(&Head { timestamp: 41, ..at }).next, 42);
+        assert_eq!(scheduled.fork_id(&before).next, 42);
         assert_ne!(scheduled.fork_id(&at).hash, missing.fork_id(&at).hash);
         for chain in ["bsc", "bsc-testnet", "bsc-qanet"] {
             assert_eq!(chain_value_parser(chain).unwrap().alt_layer_lean_sphincs_time(), None);
