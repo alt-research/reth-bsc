@@ -7,7 +7,7 @@ pub mod bsc;
 
 reth_ethereum_forks::hardfork!(
     /// Independently scheduled features on custom networks, outside the BSC fork ladder.
-    CustomHardfork { AltLayerLeanSphincs }
+    CustomHardfork { AltLayerLeanSphincs, AltLayerLeanSphincsV2 }
 );
 
 /// Extends [`EthereumHardforks`] with bsc helper methods.
@@ -16,6 +16,9 @@ pub trait BscHardforks: EthereumHardforks {
     fn alt_layer_lean_sphincs_time(&self) -> Option<u64> {
         None
     }
+
+    /// Activation time of the optional 18-byte hash verifier.
+    fn alt_layer_lean_sphincs_v2_time(&self) -> Option<u64> { None }
 
     /// Retrieves [`ForkCondition`] by an [`BscHardfork`]. If `fork` is not present, returns
     /// [`ForkCondition::Never`].

@@ -23,6 +23,8 @@ pub struct BscBlockEnv {
     /// Optional genesis timestamp for the custom-chain leanSPHINCS precompile.
     /// Carry the schedule so timestamp overrides and EVM reuse select the correct registry.
     pub alt_layer_lean_sphincs_time: Option<u64>,
+    /// Optional activation of the 18-byte hash verifier.
+    pub alt_layer_lean_sphincs_v2_time: Option<u64>,
     /// RPC-only code overrides; never populated from a canonical block header.
     pub disabled_cas20: std::collections::BTreeSet<Address>,
     /// RPC-only logical value for opcode 0x44, independent of revm's fork-specific
@@ -39,9 +41,14 @@ impl BscBlockEnv {
             inner,
             milli_remainder,
             alt_layer_lean_sphincs_time: None,
+            alt_layer_lean_sphincs_v2_time: None,
             disabled_cas20: std::collections::BTreeSet::new(),
             opcode_44_override: None,
         }
+    }
+
+    pub(crate) fn lean_sphincs_v2_active(&self) -> bool {
+        self.alt_layer_lean_sphincs_v2_time.is_some_and(|time| self.inner.timestamp >= U256::from(time))
     }
 
     pub(crate) fn lean_sphincs_active(&self) -> bool {

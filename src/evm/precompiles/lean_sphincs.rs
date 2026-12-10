@@ -1,6 +1,6 @@
 //! Fixed-width leanSPHINCS verification helper on opted-in Parlia networks.
 use alloy_evm::precompiles::{DynPrecompile, PrecompileInput};
-use alloy_primitives::{address, Address, U256};
+use alloy_primitives::{address, keccak256, Address, U256};
 use lean_sphincs::{LeanSphincsPublicKey, LeanSphincsSignature, PUB_KEY_SIZE, SIG_SIZE};
 use revm::precompile::{PrecompileHalt, PrecompileId, PrecompileOutput, PrecompileResult};
 
@@ -36,6 +36,23 @@ pub(crate) fn precompile() -> (Address, DynPrecompile) {
             run(input.data, input.gas, input.reservoir)
         }),
     )
+}
+
+#[path = "lean_sphincs_v2.rs"]
+mod lean_sphincs_v2;
+
+pub(crate) const ADDRESS_V2: Address = address!("0000000000000000000000000000000000010003");
+
+pub(crate) fn precompile_v2() -> (Address, DynPrecompile) {
+    const GAS: u64 = 24_000;
+    let id = PrecompileId::custom("ALT_LEANSPHINCS_V2_VERIFY");
+    (ADDRESS_V2, DynPrecompile::new(id, |input: PrecompileInput<'_>| {
+        if input.gas < GAS {
+            return Ok(PrecompileOutput::halt(PrecompileHalt::OutOfGas, input.reservoir));
+        }
+        let word = U256::from(u8::from(lean_sphincs_v2::verify_wire(input.data))).to_be_bytes::<32>();
+        Ok(PrecompileOutput::new(GAS, word.to_vec().into(), input.reservoir))
+    }))
 }
 
 #[cfg(test)]

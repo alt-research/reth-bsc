@@ -231,11 +231,16 @@ fn add_hardforks_to_chainspec(
         chain_spec = chain_spec.with_fork(BscHardfork::Jenner, ForkCondition::Timestamp(jenner_time));
     }
 
-    if let Some(value) = config.get("altLayerLeanSphincsTime") {
+    use crate::hardforks::CustomHardfork;
+    for (field, fork) in [
+        ("altLayerLeanSphincsTime", CustomHardfork::AltLayerLeanSphincs),
+        ("altLayerLeanSphincsV2Time", CustomHardfork::AltLayerLeanSphincsV2),
+    ] {
+        let Some(value) = config.get(field) else { continue };
         let timestamp = serde_json::from_value::<Option<u64>>(value.clone())?;
         if let (Some(timestamp), Some(Value::Object(_))) = (timestamp, config.get("parlia")) {
             chain_spec = chain_spec.with_fork(
-                crate::hardforks::CustomHardfork::AltLayerLeanSphincs,
+                fork,
                 ForkCondition::Timestamp(timestamp),
             );
         }

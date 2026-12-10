@@ -164,6 +164,11 @@ impl BscHardforks for BscChainSpec {
         self.fork(crate::hardforks::CustomHardfork::AltLayerLeanSphincs).as_timestamp()
     }
 
+    fn alt_layer_lean_sphincs_v2_time(&self) -> Option<u64> {
+        self.genesis().config.parlia.as_ref()?;
+        self.fork(crate::hardforks::CustomHardfork::AltLayerLeanSphincsV2).as_timestamp()
+    }
+
     fn bsc_fork_activation(&self, fork: BscHardfork) -> ForkCondition {
         self.fork(fork)
     }
@@ -209,6 +214,10 @@ impl From<BscChainSpec> for ChainSpec {
 impl BscHardforks for Arc<BscChainSpec> {
     fn alt_layer_lean_sphincs_time(&self) -> Option<u64> {
         self.as_ref().alt_layer_lean_sphincs_time()
+    }
+
+    fn alt_layer_lean_sphincs_v2_time(&self) -> Option<u64> {
+        self.as_ref().alt_layer_lean_sphincs_v2_time()
     }
 
     fn bsc_fork_activation(&self, fork: BscHardfork) -> ForkCondition {

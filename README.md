@@ -282,3 +282,20 @@ including slot 0 changing from zero to one and back. Run
 `cargo test --locked --test altlayer_lean_sphincs_parity` to compare each
 transaction hash, output, storage value, gas, post-state root and receipts
 root. The execution prestate contains only the funded sender and guard.
+
+
+## leanSPHINCS with 18-byte hashes
+
+Set `config.altLayerLeanSphincsV2Time` in the same custom Parlia genesis supplied to Go BSC. Match the schedule across clients.
+
+The new verifier uses address `0x0000000000000000000000000000000000010003`.
+Input is exactly `public_key[36] || message[36] || signature[5646]`.
+A successful verification returns an ABI word of one. Invalid inputs return zero.
+The execution charge is 24,000 gas for this experimental template, including malformed inputs.
+The schedule is disabled when unspecified. The original verifier at `0x010001` retains
+its 32/32/7,740-byte interface and separate activation. Use a new key and signing
+implementation for the 18-byte hash profile. The new encoding is incompatible with the old one.
+
+The Go implementation follows [Geth #36137 at 69b0f1d1](https://github.com/ethereum/go-ethereum/tree/69b0f1d1b978c552c3a64a6609ad9ec75e36e00e/crypto/leansphincs).
+The Rust verifier follows [the same upstream reference at 164608f](https://github.com/ethereum/lean-sphincs/blob/164608fbb6652e77625b1d024ab85a8c738d808e/evm/sphincs.py).
+The gas and address are local template choices. Ethereum’s frame transaction ABI is separate.

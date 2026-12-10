@@ -267,6 +267,7 @@ impl BscEvmConfig {
         mut evm_env: EvmEnv<BscHardfork, BscBlockEnv>,
     ) -> EvmEnv<BscHardfork, BscBlockEnv> {
         evm_env.block_env.alt_layer_lean_sphincs_time = self.chain_spec().alt_layer_lean_sphincs_time();
+        evm_env.block_env.alt_layer_lean_sphincs_v2_time = self.chain_spec().alt_layer_lean_sphincs_v2_time();
         let number = evm_env.block_env.number.saturating_to();
         let timestamp = evm_env.block_env.timestamp.saturating_to();
         let spec =
@@ -449,6 +450,7 @@ where
     // `header.MilliTimestamp()` in `NewEVMBlockContext`.
     let mut block_env = BscBlockEnv::new(block_env, millisecond_remainder(header));
     block_env.alt_layer_lean_sphincs_time = spec.alt_layer_lean_sphincs_time();
+    block_env.alt_layer_lean_sphincs_v2_time = spec.alt_layer_lean_sphincs_v2_time();
 
     EvmEnv { cfg_env, block_env }
 }
@@ -574,6 +576,7 @@ where
         // RPC pending/simulate paths (go-bsc synthetic-header semantics).
         let mut block_env = BscBlockEnv::new(block_env, milli_remainder);
         block_env.alt_layer_lean_sphincs_time = self.chain_spec().alt_layer_lean_sphincs_time();
+        block_env.alt_layer_lean_sphincs_v2_time = self.chain_spec().alt_layer_lean_sphincs_v2_time();
 
         Ok(EvmEnv { cfg_env, block_env })
     }
